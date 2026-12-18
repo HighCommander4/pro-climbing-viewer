@@ -147,17 +147,33 @@ function resetZoom() {
   console.log("Zoom reset");
 }
 
-// Show/hide the overlay canvas. When the Popover API is available the canvas is
-// a top-layer popover (so it can appear over a fullscreen <video>); otherwise
-// it is a plain element toggled via `display`.
+// Does the overlay need the top layer? Only when something is fullscreen that
+// does NOT contain our canvas — i.e. a bare <video> (the file:// case). When the
+// fullscreen element is a container holding both the video and our canvas (e.g.
+// YouTube's player), or nothing is fullscreen, we stay in the normal layer and
+// sit *below* the page's own controls.
+function needsTopLayer(canvas) {
+  const fs = document.fullscreenElement;
+  return !!(fs && !fs.contains(canvas));
+}
+
+// Show the overlay in the appropriate layer: a normal-layer element by default
+// (so it sits below the page's controls), promoted to the top layer (Popover
+// API) only when it must clear a fullscreen bare <video>. Inline `display` is
+// managed explicitly in both modes; the UA "closed popover -> display:none"
+// rule is not !important, so our inline display wins in the normal-layer mode.
 function showOverlay() {
   const c = window.zoomCanvas;
   if (!c) return;
-  if (window._popoverSupported) {
+  if (window._popoverSupported && needsTopLayer(c)) {
+    c.style.display = "block";
     if (!c.matches(":popover-open")) {
       try { c.showPopover(); } catch (e) { /* ignore */ }
     }
   } else {
+    if (window._popoverSupported && c.matches(":popover-open")) {
+      try { c.hidePopover(); } catch (e) { /* ignore */ }
+    }
     c.style.display = "block";
   }
 }
@@ -165,25 +181,17 @@ function showOverlay() {
 function hideOverlay() {
   const c = window.zoomCanvas;
   if (!c) return;
-  if (window._popoverSupported) {
-    if (c.matches(":popover-open")) {
-      try { c.hidePopover(); } catch (e) { /* ignore */ }
-    }
-  } else {
-    c.style.display = "none";
+  if (window._popoverSupported && c.matches(":popover-open")) {
+    try { c.hidePopover(); } catch (e) { /* ignore */ }
   }
+  c.style.display = "none";
 }
 
-// Top-layer order is insertion order, so if a <video> enters fullscreen while
-// we are already zoomed it is painted above our popover. Re-assert the popover
-// (pop + push) so it returns to the top, above the freshly-fullscreen video.
+// Entering/exiting fullscreen can change which layer the overlay belongs in (a
+// bare <video> going fullscreen needs the top layer; a container that already
+// holds our canvas does not), so re-evaluate when it changes while zoomed.
 document.addEventListener("fullscreenchange", () => {
-  if (document.fullscreenElement && window.isZoomed && window._popoverSupported) {
-    const c = window.zoomCanvas;
-    if (c && c.matches(":popover-open")) {
-      try { c.hidePopover(); c.showPopover(); } catch (e) { /* ignore */ }
-    }
-  }
+  if (window.isZoomed) showOverlay();
 });
 
 document.addEventListener('keydown', handleKeys, true);
@@ -237,12 +245,13 @@ function init() {
   // standalone file:// video document, whose <video> is absolutely positioned
   // against the viewport.
   //
-  // To appear over a fullscreen <video> (which is promoted to the top layer and
-  // would paint over any ordinary sibling), the canvas is promoted to the top
-  // layer too via the Popover API. Where popover isn't available we fall back to
-  // a plain hidden/shown element, which works except over a fullscreen <video>.
-  // Visibility is handled by showOverlay()/hideOverlay(). The explicit resets
-  // below neutralize the popover UA chrome (border/padding/background/inset).
+  // The canvas normally renders in the normal layer, which lets it sit *below*
+  // the page's own video controls (e.g. YouTube's seek bar). It is promoted to
+  // the top layer (via the Popover API) only when it must clear a fullscreen
+  // bare <video> — see showOverlay()/needsTopLayer(). (A <video>'s native
+  // controls live in its shadow DOM, so over a file:// video the overlay is
+  // unavoidably above them.) The resets below neutralize the popover UA chrome
+  // (border/padding/background/inset).
   const container = video.parentElement;
   const canvas = document.createElement('canvas');
   canvas.id = "zoom-canvas";
@@ -258,10 +267,9 @@ function init() {
 
   window._popoverSupported = typeof canvas.showPopover === "function";
   if (window._popoverSupported) {
-    canvas.setAttribute("popover", "manual"); // visibility via show/hidePopover
-  } else {
-    canvas.style.display = "none";
+    canvas.setAttribute("popover", "manual");
   }
+  canvas.style.display = "none";
 
   container.appendChild(canvas);
 
