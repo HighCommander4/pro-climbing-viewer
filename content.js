@@ -142,13 +142,49 @@ function toggleSettingsPanel() {
 function resetZoom() {
   window.isZoomed = false;
   stopZoomLoop();
-
-  if (window.zoomCanvas) {
-    window.zoomCanvas.style.display = "none";
-  }
+  hideOverlay();
 
   console.log("Zoom reset");
 }
+
+// Show/hide the overlay canvas. When the Popover API is available the canvas is
+// a top-layer popover (so it can appear over a fullscreen <video>); otherwise
+// it is a plain element toggled via `display`.
+function showOverlay() {
+  const c = window.zoomCanvas;
+  if (!c) return;
+  if (window._popoverSupported) {
+    if (!c.matches(":popover-open")) {
+      try { c.showPopover(); } catch (e) { /* ignore */ }
+    }
+  } else {
+    c.style.display = "block";
+  }
+}
+
+function hideOverlay() {
+  const c = window.zoomCanvas;
+  if (!c) return;
+  if (window._popoverSupported) {
+    if (c.matches(":popover-open")) {
+      try { c.hidePopover(); } catch (e) { /* ignore */ }
+    }
+  } else {
+    c.style.display = "none";
+  }
+}
+
+// Top-layer order is insertion order, so if a <video> enters fullscreen while
+// we are already zoomed it is painted above our popover. Re-assert the popover
+// (pop + push) so it returns to the top, above the freshly-fullscreen video.
+document.addEventListener("fullscreenchange", () => {
+  if (document.fullscreenElement && window.isZoomed && window._popoverSupported) {
+    const c = window.zoomCanvas;
+    if (c && c.matches(":popover-open")) {
+      try { c.hidePopover(); c.showPopover(); } catch (e) { /* ignore */ }
+    }
+  }
+});
 
 document.addEventListener('keydown', handleKeys, true);
 
@@ -195,21 +231,38 @@ function init() {
   const video = document.querySelector('video');
   if (!video) return;
 
-  // Canvas overlay used to composite the zoomed region into area E. It is a
-  // child of the video's container (so it renders inside the fullscreen subtree
-  // when the player is fullscreen), is hidden until zoomed, and never intercepts
-  // pointer events. It is positioned with `position: fixed` and viewport
-  // coordinates (see positionCanvasOverE), so we never change the container's
-  // `position`. Forcing the container to `position: relative` collapsed
-  // Firefox's standalone file:// video document, whose <video> is absolutely
-  // positioned against the viewport (making the body a containing block gave it
-  // zero height).
+  // Canvas overlay that composites the zoomed region into area E. Positioning
+  // uses `position: fixed` + viewport coordinates (see positionCanvasOverE), so
+  // we never change the container's `position` — doing so collapsed Firefox's
+  // standalone file:// video document, whose <video> is absolutely positioned
+  // against the viewport.
+  //
+  // To appear over a fullscreen <video> (which is promoted to the top layer and
+  // would paint over any ordinary sibling), the canvas is promoted to the top
+  // layer too via the Popover API. Where popover isn't available we fall back to
+  // a plain hidden/shown element, which works except over a fullscreen <video>.
+  // Visibility is handled by showOverlay()/hideOverlay(). The explicit resets
+  // below neutralize the popover UA chrome (border/padding/background/inset).
   const container = video.parentElement;
   const canvas = document.createElement('canvas');
   canvas.id = "zoom-canvas";
   canvas.style.position = "fixed";
+  canvas.style.right = "auto";
+  canvas.style.bottom = "auto";
+  canvas.style.margin = "0";
+  canvas.style.border = "0";
+  canvas.style.padding = "0";
+  canvas.style.background = "transparent";
+  canvas.style.overflow = "hidden";
   canvas.style.pointerEvents = "none";
-  canvas.style.display = "none";
+
+  window._popoverSupported = typeof canvas.showPopover === "function";
+  if (window._popoverSupported) {
+    canvas.setAttribute("popover", "manual"); // visibility via show/hidePopover
+  } else {
+    canvas.style.display = "none";
+  }
+
   container.appendChild(canvas);
 
   window.zoomCanvas = canvas;
@@ -227,7 +280,7 @@ function applyZoom() {
 
   window.isZoomed = true;
 
-  if (window.zoomCanvas) window.zoomCanvas.style.display = "block";
+  showOverlay();
 
   startZoomLoop();
 
