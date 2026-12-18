@@ -204,6 +204,18 @@ function handleKeys(e) {
     document.activeElement?.isContentEditable
   ) return;
 
+  // On local file:// videos, mimic YouTube's 'f' = toggle fullscreen (the
+  // standalone video document has no such shortcut of its own). Restricted to
+  // file:// so we don't intercept YouTube's own 'f' handler.
+  if (e.code === 'KeyF' && location.protocol === 'file:' &&
+      !e.ctrlKey && !e.metaKey && !e.altKey) {
+    e.preventDefault();
+    e.stopPropagation();
+    e.stopImmediatePropagation();
+    toggleFullscreen();
+    return;
+  }
+
   const keyMap = {
     'Digit1': 0,
     'Digit2': 1,
@@ -229,6 +241,16 @@ function handleKeys(e) {
   if (index !== undefined && window.rects[index]) {
     window.activeRectIndex = index;
     applyZoom();
+  }
+}
+
+function toggleFullscreen() {
+  const video = document.querySelector('video');
+  if (!video) return;
+  if (document.fullscreenElement) {
+    document.exitFullscreen().catch(() => {});
+  } else {
+    video.requestFullscreen().catch(() => {});
   }
 }
 
