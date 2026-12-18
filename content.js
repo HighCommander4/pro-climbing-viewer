@@ -1,7 +1,6 @@
 window.rects = [];
 window.activeRectIndex = 0;
 window.isZoomed = false;
-window._uiEnabled = false;
 window.settings = {
   animations: true
   };
@@ -196,15 +195,19 @@ function init() {
   const video = document.querySelector('video');
   if (!video) return;
 
+  // Canvas overlay used to composite the zoomed region into area E. It is a
+  // child of the video's container (so it renders inside the fullscreen subtree
+  // when the player is fullscreen), is hidden until zoomed, and never intercepts
+  // pointer events. It is positioned with `position: fixed` and viewport
+  // coordinates (see positionCanvasOverE), so we never change the container's
+  // `position`. Forcing the container to `position: relative` collapsed
+  // Firefox's standalone file:// video document, whose <video> is absolutely
+  // positioned against the viewport (making the body a containing block gave it
+  // zero height).
   const container = video.parentElement;
-  container.style.position = "relative";
-
-  // Canvas overlay used to composite the zoomed region into area E. It lives in
-  // the same container as the video (so it stacks below the player chrome), is
-  // hidden until zoomed, and never intercepts pointer events.
   const canvas = document.createElement('canvas');
   canvas.id = "zoom-canvas";
-  canvas.style.position = "absolute";
+  canvas.style.position = "fixed";
   canvas.style.pointerEvents = "none";
   canvas.style.display = "none";
   container.appendChild(canvas);
@@ -232,14 +235,16 @@ function applyZoom() {
 }
 
 
-// Position/size the canvas over region E, in the video element's coordinate
-// space, and keep its backing store sized to the displayed pixels.
+// Position/size the canvas over region E using the video's on-screen rectangle
+// (viewport coordinates, to match the canvas's `position: fixed`), and keep its
+// backing store sized to the displayed pixels.
 function positionCanvasOverE(video, canvas) {
-  const vw = video.clientWidth;
-  const vh = video.clientHeight;
+  const rect = video.getBoundingClientRect();
+  const vw = rect.width;
+  const vh = rect.height;
 
-  canvas.style.left = (video.offsetLeft + window.regionE.x * vw) + "px";
-  canvas.style.top = (video.offsetTop + window.regionE.y * vh) + "px";
+  canvas.style.left = (rect.left + window.regionE.x * vw) + "px";
+  canvas.style.top = (rect.top + window.regionE.y * vh) + "px";
   canvas.style.width = (window.regionE.w * vw) + "px";
   canvas.style.height = (window.regionE.h * vh) + "px";
 
@@ -371,18 +376,30 @@ function swapZoom() {
 }
 
 
-const observer = new MutationObserver(() => {
-  if (window._uiEnabled) return;
-  window._uiEnabled = true;
-
+function setup() {
+  // YouTube player chrome (these no-op when .ytp-right-controls is absent, e.g.
+  // on a local file:// video), plus the canvas/regions (needs the <video>).
   addButton();
   addResetButton();
   addSettingsButton();
   init();
-});
+}
 
+// Run once immediately: this covers static pages such as a local file:// video,
+// whose DOM is ready at document_idle and never mutates afterward. On YouTube
+// the <video>/player appear and change after load, so if init didn't succeed
+// yet, keep watching the DOM and retry until it does, then stop.
+setup();
 
-observer.observe(document.body, {
-  childList: true,
-  subtree: true
-});
+if (!window._initDone && document.body) {
+  const observer = new MutationObserver(() => {
+    setup();
+    if (window._initDone) {
+      observer.disconnect();
+    }
+  });
+  observer.observe(document.body, {
+    childList: true,
+    subtree: true
+  });
+}

@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Pro Climbing Viewer — Options</title>
+  <style>
+    body { font: 13px/1.5 system-ui, sans-serif; margin: 16px; max-width: 540px; }
+    h1 { font-size: 15px; margin: 0 0 4px; }
+    p.sub { color: #555; margin-top: 0; }
+    .row { margin: 14px 0; }
+    #status { color: #555; margin-left: 8px; }
+    code { background: #eee; padding: 1px 4px; border-radius: 3px; }
+    #fileNote {
+      display: none;
+      margin-top: 10px;
+      padding: 10px 12px;
+      background: #fff4e5;
+      border: 1px solid #f0c36d;
+      border-radius: 6px;
+    }
+    #fileNote button { margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <h1>Pro Climbing Viewer</h1>
+  <p class="sub">Zoom into climber feeds with keys 1–4 (0 or 5 to reset).</p>
+
+  <div class="row">
+    <label>
+      <input type="checkbox" id="fileToggle">
+      Also enable zoom on local video files (<code>file://</code>)
+    </label>
+    <span id="status"></span>
+  </div>
+
+  <div id="fileNote">
+    <strong>One more step (Firefox 153+):</strong>
+    the add-on also needs the <em>“Access local files on your computer”</em>
+    permission, which Firefox only lets you enable manually. Open
+    <code>about:addons</code> → <em>Extensions</em> → <em>Pro Climbing Viewer</em>
+    → <em>Permissions</em>, and turn on
+    <em>“Access local files on your computer”</em>. Then reload the local video.
+    <div><button id="openAddons" type="button">Open about:addons</button></div>
+  </div>
+
+  <script src="options.js"></script>
+</body>
+</html>
